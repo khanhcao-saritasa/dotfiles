@@ -21,3 +21,4 @@ link "$PWD/.tmux.conf" "$HOME"/.tmux.conf
 link "$PWD/.config/starship" "$XDG_CONFIG_HOME"/starship
 link "$PWD/.config/starship/starship.toml" "$XDG_CONFIG_HOME"/starship.toml
 link "$PWD/.config/fzf" "$XDG_CONFIG_HOME"/fzf
+link "$PWD/.config/lazygit" "$XDG_CONFIG_HOME"/lazygit

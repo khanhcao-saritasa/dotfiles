@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Generate commit messages for the staged changes with Claude.
+#   claude-commit-msg subjects  -> 5 candidate subject lines, one per line (for a lazygit menu)
+#   claude-commit-msg full      -> one complete message: subject, blank line, body
+set -euo pipefail
+
+mode="${1:-full}"
+model="${CLAUDE_COMMIT_MODEL:-haiku}"
+
+if git diff --cached --quiet; then
+	echo "No staged changes" >&2
+	exit 1
+fi
+
+# Keep huge diffs (lockfiles, generated code) from blowing up the prompt
+diff="$(
+	git diff --cached --stat
+	echo
+	git diff --cached -- . ':(exclude)*.lock' ':(exclude)*-lock.json' ':(exclude)*.lock.json' | head -c 60000 || true
+)"
+recent="$(git log -n 15 --format='%s' 2>/dev/null || true)"
+
+case "$mode" in
+subjects)
+	task="Write 5 alternative commit subject lines for the staged diff below.
+Output ONLY the 5 lines, one per line: no numbering, bullets, quotes or blank lines."
+	;;
+full)
+	task="Write one commit message for the staged diff below: a subject line, a blank line,
+then a short body (bullet points are fine) explaining what changed and why. Omit the body
+for trivial changes. Output ONLY the commit message, without code fences."
+	;;
+*)
+	echo "usage: $0 [subjects|full]" >&2
+	exit 2
+	;;
+esac
+
+prompt="$task
+
+Rules:
+- Match the style of the repository's recent commits (shown below); default to Conventional
+  Commits (feat:, fix:, refactor:, docs:, chore:, ...) when there is no clear style.
+- Subject line: imperative mood, at most 72 characters, no trailing period.
+- Describe the intent of the change, not a file-by-file list.
+
+Recent commits:
+$recent
+
+Staged diff:
+$diff"
+
+# Claude prints settings warnings on stderr; only surface them when the call fails,
+# so they never end up as lazygit menu entries
+err="$(mktemp)"
+trap 'rm -f "$err"' EXIT
+if ! msg="$(printf '%s' "$prompt" | claude -p --model "$model" --tools "" --no-session-persistence 2>"$err")"; then
+	cat "$err" >&2
+	exit 1
+fi
+
+msg="$(printf '%s\n' "$msg" | sed '/^```/d')"
+if [ "$mode" = subjects ]; then
+	printf '%s\n' "$msg" | sed -e 's/^[[:space:]]*\([-*]\|[0-9]\+[.)]\)[[:space:]]*//' -e '/^[[:space:]]*$/d'
+else
+	printf '%s\n' "$msg"
+fi

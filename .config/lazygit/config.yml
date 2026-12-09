@@ -1,0 +1,29 @@
+# Lazygit config. Neovim (snacks.lazygit) loads this file and layers its synced theme on top.
+customCommands:
+  # Pick one of several Claude-written subject lines, tweak it, then commit
+  - key: <c-a>
+    context: files
+    description: Commit with Claude message (pick a subject)
+    prompts:
+      - type: menuFromCommand
+        title: Claude commit subjects
+        key: Subject
+        command: sh -c "$HOME/.config/lazygit/claude-commit-msg subjects"
+      - type: input
+        title: Commit message
+        key: Message
+        initialValue: "{{.Form.Subject}}"
+    command: git commit -m {{.Form.Message | quote}}
+    loadingText: Committing...
+    output: log
+
+  # Let Claude write a full message (subject + body) and review it in $EDITOR before committing
+  - key: <c-g>
+    context: files
+    description: Commit with Claude message (full, edit in editor)
+    command: >-
+      echo "Asking Claude for a commit message..." &&
+      msg="$("$HOME/.config/lazygit/claude-commit-msg" full)" &&
+      git commit --edit --message "$msg"
+    loadingText: Asking Claude...
+    output: terminal
